@@ -1,0 +1,33 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // الموظف = مستخدم مسجّل له مستند في staff/{uid}
+    function isStaff() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid));
+    }
+    function isOwner() {
+      return isStaff()
+        && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'owner';
+    }
+
+    // قائمة الموظفين: كل موظف يقرأ مستنده فقط، والإضافة من لوحة Firebase
+    match /staff/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isOwner());
+      allow write: if false;
+    }
+
+    // إعدادات المحل: يقرأها الجميع ويعدّلها صاحب المحل فقط
+    match /settings/{doc} {
+      allow read: if isStaff();
+      allow write: if isOwner();
+    }
+
+    // بيانات التشغيل
+    match /{col}/{id} {
+      allow read, write: if isStaff()
+        && col in ['items', 'sales', 'purchases', 'expenses', 'counters'];
+    }
+  }
+}
