@@ -183,7 +183,7 @@ tray:'<svg viewBox="0 0 100 70"><ellipse cx="50" cy="56" rx="42" ry="10" fill="#
 const BG={cake:'#f7e3d6',cookie:'#f8ecd6',cupcake:'#fbe3ec',tray:'#fdf1d8'};
 const S={items:[],sales:[],purchases:[],expenses:[],settings:{name:'حلويات',vat:5,cur:'ر.ع',phone:'',addr:''}};
 const D={pur:{lines:[]},exp:{},item:null,set:null,disc:'0',q:'',copy:'',login:{}};
-let auth=null,user=null,role=null,lerr='',sheetOpen=false,installEvt=null;
+let auth=null,authReady=false,user=null,role=null,lerr='',sheetOpen=false,installEvt=null;
 let db=null,loaded=false,cart=[],sel=null,qty=1,invId=null,lastSale=null,stockTab='all',repTab='day',arm=null,lastView='';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -338,6 +338,7 @@ const V={home:vHome,sales:vSales,invoice:vInvoice,stock:vStock,purchases:vPurcha
 function render(){const v=route();
 if(v!==lastView){if(lastView==='stock')D.item=null;if(lastView==='shop-settings')D.set=null;D.copy='';arm=null;lastView=v;window.scrollTo(0,0)}
 const a=document.activeElement,k=a&&a.dataset?a.dataset.f:null;let ss=null,se=null;try{ss=a.selectionStart;se=a.selectionEnd}catch(e){}
+if(auth&&!authReady){document.body.classList.add('nolog');$('side').innerHTML='';$('sheet').hidden=true;$('top').innerHTML=hero();$('main').innerHTML='<p class="empty">جارِ التحميل…</p>';$('nav').innerHTML='';return}
 document.body.classList.toggle('nolog',!!(auth&&(!user||role===null||role==='none')));
 if(auth&&(!user||role===null||role==='none')){$('side').innerHTML='';$('sheet').hidden=true;$('top').innerHTML=hero();$('main').innerHTML=user?vNoRole():vLogin();$('nav').innerHTML='';if(k){const e=document.querySelector('[data-f="'+k+'"]');if(e)e.focus()}return}
 $('top').innerHTML=v==='home'?hero():head(TITLE[v]);
@@ -443,10 +444,20 @@ if(!window.firebase||!CFG||!CFG.apiKey||/YOUR_/.test(CFG.apiKey)){S.items=demoIt
 else{firebase.initializeApp(CFG);auth=firebase.auth();db=firebase.firestore();
 try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
 let un=[];render();
-auth.onAuthStateChanged(async u=>{un.forEach(f=>f());un=[];user=u;role=null;loaded=false;S.items=[];S.sales=[];S.purchases=[];S.expenses=[];render();
-if(!u)return;
-try{const s=await db.doc('staff/'+u.uid).get();role=s.exists?(s.data().role==='owner'?'owner':'staff'):'none'}catch(e){role='none'}
-render();if(role==='owner'||role==='staff')un=subscribe()})}
+const RK=id=>'halawiyat-role-'+id;
+const cacheRole=(id,r)=>{try{localStorage.setItem(RK(id),r)}catch(e){}};
+const cachedRole=id=>{try{return localStorage.getItem(RK(id))}catch(e){return null}};
+auth.onAuthStateChanged(async u=>{authReady=true;
+if(u&&user&&u.uid===user.uid)return;
+un.forEach(f=>f());un=[];user=u;loaded=false;S.items=[];S.sales=[];S.purchases=[];S.expenses=[];
+if(!u){role=null;render();return}
+const c=cachedRole(u.uid);role=(c==='owner'||c==='staff')?c:null;
+if(role)un=subscribe();render();
+let r;try{const s=await db.doc('staff/'+u.uid).get();r=s.exists?(s.data().role==='owner'?'owner':'staff'):'none'}catch(e){r=role||'none'}
+if(!user||user.uid!==u.uid)return;
+cacheRole(u.uid,r);
+if(r!==role){role=r;un.forEach(f=>f());un=[];if(r!=='none')un=subscribe()}
+render()})}
 }
 </script>
 </body>
